@@ -1,5 +1,5 @@
 const shell='/?view=archive';
-const cacheName='xlygnn-archive-shell-v1';
+const cacheName='xlygnn-archive-shell-v2';
 const assets=new Set(['/archive/app.mjs','/archive/export.mjs','/archive/stats.mjs','/archive/style.css','/archive/manifest.webmanifest','/archive/icon.png','/archive/icon192.png','/archive/icon512.png']);
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{

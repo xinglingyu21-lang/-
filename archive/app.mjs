@@ -29,6 +29,7 @@ export function start(client,config){
  const css=document.createElement('link');css.rel='stylesheet';css.href='/archive/style.css';document.head.append(css);
  const root=document.createElement('main');root.id='archive';root.hidden=true;document.body.append(root);
  let data=null,tab='首页',date=today(),period='week',metric=0,kind='line',busy=false,msg='',preview=null,uid=null,version=0;
+ let sourceDraft='',sourceNotice='',reading=false;
  let index=new Map(),failed=new Set();
  const uidOf=()=>data.people.find(p=>p.id===data.me);
  const record=(p,d)=>index.get(p.id+'|'+d);
@@ -36,7 +37,7 @@ export function start(client,config){
  const api=(action,args)=>request(client,config,action,args);
  function renderData(d){data=d;index=new Map(d.days.map(r=>[r.person+'|'+r.day,r]));failed=new Set(d.failedDays.map(r=>r.person+'|'+r.day));}
  async function open(id){
-   if(id===uid)return;uid=id;const turn=++version;data=null;preview=null;msg='';busy=false;
+   if(id===uid)return;uid=id;const turn=++version;data=null;preview=null;msg='';busy=false;sourceDraft='';sourceNotice='';reading=false;
    root.hidden=!id;document.body.classList.toggle('archive-active',!!id);if(!id){root.replaceChildren();return;}
    paint();try{const d=await api('view');if(turn===version)renderData(d);}catch(e){if(turn===version)msg=e.message;}if(turn===version)paint();
  }
@@ -84,9 +85,30 @@ export function start(client,config){
     const off=(new Date(start).getUTCDay()+6)%7;return '<h3>'+name(p)+'</h3><div class="heatscroll"><div class="heat p'+p.slot+'">'+('<i></i>'.repeat(off))+cells+'</div></div>';
    }).join('')+'<small>颜色从浅到深表示 1–15、16–30、31–45、46 分钟以上。空心格为未知，灰色实心格为已返回 0 分钟。</small></section>';
  }
+ async function readRecent(sourceInput){
+   if(busy)return;
+   const turn=version;
+   sourceDraft=sourceInput.trim();
+   let id=sourceDraft;
+   if(!/^[1-9]\d{0,18}$/.test(id)){
+     try{const url=new URL(id);id=url.protocol==='https:'?url.searchParams.get('userId'):null;}catch{id=null;}
+   }
+   preview=null;
+   if(!id||!/^[1-9]\d{0,18}$/.test(id)){sourceNotice='请输入数字不背 ID，或粘贴含 userId 的 HTTPS 分享链接。';paint();return;}
+   sourceDraft=id;busy=true;reading=true;msg='';sourceNotice='正在向不背单词读取记录…';paint();
+   try{
+     const {rows}=await api('preview',{id});
+     if(turn!==version)return;
+     const checkable=rows.filter(r=>r.state==='studied'&&[r.minutes,r.learned,r.reviewed].every(Number.isFinite));
+     if(!checkable.length)throw Error('近期没有可核对时长、新学和复习三项的学习日。');
+     preview={id,rows:checkable};
+     sourceNotice='已读取 '+rows.length+' 个日期，请在下方核对一天后确认绑定。';
+   }catch(e){if(turn===version)sourceNotice=e.message;}
+   finally{if(turn===version){busy=false;reading=false;paint();}}
+ }
  function settings(){
    const me=uidOf();
-   return '<section class="panel"><h2>我的资料</h2><form id="nick"><label>显示昵称<input name="name" required maxlength="64" value="'+esc(me.nickname)+'"></label><button>保存昵称</button></form></section><section class="panel"><h2>我的不背单词账号</h2>'+(me.bound?'<p>已绑定。现在任一人都可以在档案首页同步双方数据。</p>':'<form id="lookup"><label>不背 ID<input name="id" inputmode="numeric" pattern="[1-9][0-9]{0,18}" required value="'+esc(preview?.id||'')+'"></label><small>在不背单词 App 的设置页底部查看。</small><button>读取近期记录</button></form>'+(preview?'<form id="bind"><h3>核对一个学习日</h3><p>请对照 App 填写同一天的三项数字。核对通过后只需绑定一次。</p><label>学习日期<select name="checkDay">'+preview.rows.filter(r=>r.state==='studied').map(r=>'<option>'+esc(r.date)+'</option>').join('')+'</select></label>'+['minutes','learned','reviewed'].map((f,i)=>'<label>'+['时长（分钟）','新学数量','复习数量'][i]+'<input type="number" min="0" step="1" required name="'+f+'"></label>').join('')+'<button>确认绑定</button></form>':''))+'</section><section class="panel"><h2>导出双方历史</h2><p>导出全部已归档日期和状态。缺失字段保留空白。</p>'+button('xlsx','Excel 工作簿')+' '+button('csv','CSV 表格')+'</section>';
+   return '<section class="panel"><h2>我的资料</h2><form id="nick"><label>显示昵称<input name="name" required maxlength="64" value="'+esc(me.nickname)+'"></label><button>保存昵称</button></form></section><section class="panel"><h2>我的不背单词账号</h2>'+(me.bound?'<p>已绑定。现在任一人都可以在档案首页同步双方数据。</p>':'<form id="lookup"><label>不背 ID 或分享链接<input name="sourceId" autocapitalize="off" spellcheck="false" required '+(reading?'readonly':'')+' value="'+esc(sourceDraft)+'"></label><small>可填写 App 设置页底部的数字 ID，或粘贴含 userId 的分享链接。</small><button type="submit" '+(busy?'disabled':'')+'>'+(reading?'正在读取…':'读取近期记录')+'</button><span role="status" aria-live="polite">'+esc(sourceNotice)+'</span></form>'+(preview?'<form id="bind"><h3>核对一个学习日</h3><p>请对照 App 填写同一天的三项数字。核对通过后只需绑定一次。</p><label>学习日期<select name="checkDay">'+preview.rows.filter(r=>r.state==='studied').map(r=>'<option>'+esc(r.date)+'</option>').join('')+'</select></label>'+['minutes','learned','reviewed'].map((f,i)=>'<label>'+['时长（分钟）','新学数量','复习数量'][i]+'<input type="number" min="0" step="1" required name="'+f+'"></label>').join('')+'<button>确认绑定</button></form>':''))+'</section><section class="panel"><h2>导出双方历史</h2><p>导出全部已归档日期和状态。缺失字段保留空白。</p>'+button('xlsx','Excel 工作簿')+' '+button('csv','CSV 表格')+'</section>';
  }
  function paint(){
    if(!uid)return;
@@ -121,10 +143,17 @@ export function start(client,config){
    if(e.target.id==='kind')kind=e.target.value;
    if(['date','metric','kind'].includes(e.target.id))paint();
  });
+ root.addEventListener('input',e=>{
+   if(e.target.name!=='sourceId')return;
+   sourceDraft=e.target.value;
+   sourceNotice='';preview=null;
+   root.querySelector('#lookup [role="status"]').textContent='';
+   root.querySelector('#bind')?.remove();
+ });
  root.addEventListener('submit',e=>{
    e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));
-   if(f.id==='nick')return perform(async()=>{await api('nickname',v);return '昵称已保存';});
-   if(f.id==='lookup')return perform(async()=>{preview=null;const r=await api('preview',v);if(!r.rows.some(d=>d.state==='studied'))throw Error('近期没有可供核对的学习日，学习后请重试');preview={id:v.id,rows:r.rows};return '已读取近期日期，请核对 App 中的一天';});
-   if(f.id==='bind')return perform(async()=>{await api('bind',{id:preview.id,checkDay:v.checkDay,minutes:Number(v.minutes),learned:Number(v.learned),reviewed:Number(v.reviewed)});preview=null;return '绑定成功，可以同步了';});
+   if(f.matches('#nick'))return perform(async()=>{await api('nickname',v);return '昵称已保存';});
+   if(f.matches('#lookup'))return readRecent(v.sourceId);
+   if(f.matches('#bind'))return perform(async()=>{await api('bind',{id:preview.id,checkDay:v.checkDay,minutes:Number(v.minutes),learned:Number(v.learned),reviewed:Number(v.reviewed)});preview=null;return '绑定成功，可以同步了';});
  });
 }
