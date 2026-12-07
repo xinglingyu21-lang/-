@@ -1,0 +1,1 @@
+{"id": "/?view=archive", "name": "双人学习档案", "short_name": "学习档案", "start_url": "/?view=archive", "scope": "/", "display": "standalone", "background_color": "#f4f6f6", "theme_color": "#244961", "icons": [{"src": "/archive/icon.png", "sizes": "180x180", "type": "image/png"}]}
