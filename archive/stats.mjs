@@ -1,8 +1,8 @@
-export const fields=['minutes','total','learned','reviewed'];
-export const labels=['学习时长','背诵总词次','新学单词','复习单词'];
+export const fields=['minutes','total'];
+export const labels=['学习时长','学习＆复习词数'];
 export const today=()=>new Date(Date.now()+14400000).toISOString().slice(0,10);
 export const shift=(day,n)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10);
-export const states={studied:'已学习',rest:'已确认未学习',open:'学习日进行中',partial:'部分字段缺失',failed:'数据获取失败',unknown:'尚未同步'};
+export const states={studied:'已学习',rest:'已确认未学习',open:'学习日进行中',partial:'部分字段缺失',failed:'数据获取失败',unknown:'尚未记录'};
 export function summary(rows,end) {
   const days=new Set(rows.filter(r=>r.state==='studied').map(r=>r.day));
   let longest=0,current=0,previous=null;
