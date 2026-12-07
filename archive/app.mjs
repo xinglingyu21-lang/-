@@ -25,6 +25,7 @@ export async function homeSync(client,config,button){
  }catch(e){label.textContent=e.message;}finally{button.disabled=false;}
 }
 export function start(client,config){
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('/archive-worker.js').catch(()=>{});
  const css=document.createElement('link');css.rel='stylesheet';css.href='/archive/style.css';document.head.append(css);
  const root=document.createElement('main');root.id='archive';root.hidden=true;document.body.append(root);
  let data=null,tab='首页',date=today(),period='week',metric=0,kind='line',busy=false,msg='',preview=null,uid=null,version=0;

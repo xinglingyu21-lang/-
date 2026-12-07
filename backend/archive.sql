@@ -57,11 +57,22 @@ begin
  if op='fail' then update study_archive.runs set status='failed',reason=left(payload->>'reason',180),finished=now() where id=job.id;return '{}'; end if;
  if op<>'finish' or p.source_id is null then raise exception 'invalid action';end if;
  items=payload->'rows';
+ with incoming as (
+   select * from jsonb_to_recordset(items) as r(date date,minutes integer,total integer,learned integer,reviewed integer,state text)
+ ), merged as (
+   select r.date,coalesce(r.minutes,old.minutes) minutes,coalesce(r.total,old.total) total,
+          coalesce(r.learned,old.learned) learned,coalesce(r.reviewed,old.reviewed) reviewed,r.state
+   from incoming r left join study_archive.days old on old.person=target and old.day=r.date
+ )
  insert into study_archive.days as d(person,day,minutes,total,learned,reviewed,state)
- select target,r.date,r.minutes,r.total,r.learned,r.reviewed,r.state from jsonb_to_recordset(items) as r(date date,minutes integer,total integer,learned integer,reviewed integer,state text)
- on conflict(person,day) do update set minutes=coalesce(excluded.minutes,d.minutes),total=coalesce(excluded.total,d.total),learned=coalesce(excluded.learned,d.learned),reviewed=coalesce(excluded.reviewed,d.reviewed),
- state=case when greatest(coalesce(excluded.minutes,d.minutes),coalesce(excluded.total,d.total),coalesce(excluded.learned,d.learned),coalesce(excluded.reviewed,d.reviewed))>0 then 'studied' else excluded.state end
- where (d.minutes,d.total,d.learned,d.reviewed,d.state) is distinct from (coalesce(excluded.minutes,d.minutes),coalesce(excluded.total,d.total),coalesce(excluded.learned,d.learned),coalesce(excluded.reviewed,d.reviewed),excluded.state);
+ select target,m.date,m.minutes,m.total,m.learned,m.reviewed,
+   case when greatest(m.minutes,m.total,m.learned,m.reviewed)>0 then 'studied'
+        when m.minutes=0 and m.learned=0 and m.reviewed=0 then
+          case when m.date<job.attempt_day then 'rest' else 'open' end
+        else m.state end
+ from merged m
+ on conflict(person,day) do update set minutes=excluded.minutes,total=excluded.total,learned=excluded.learned,reviewed=excluded.reviewed,state=excluded.state
+ where (d.minutes,d.total,d.learned,d.reviewed,d.state) is distinct from (excluded.minutes,excluded.total,excluded.learned,excluded.reviewed,excluded.state);
  get diagnostics n=row_count;
  update study_archive.runs set finished=now(),status='ok',changed=n,first_day=(select min((x->>'date')::date) from jsonb_array_elements(items) x),
  last_day=(select max((x->>'date')::date) from jsonb_array_elements(items) x) where id=job.id;
